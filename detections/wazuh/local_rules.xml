@@ -145,4 +145,53 @@
     <group>persistence,scheduled_task,</group>
   </rule>
 
+  <!--
+    T1566.001 / T1204.002 / T1059.001  Phishing user execution.
+    The initial-access front end to the five techniques above, added with the
+    phishing-triage module. When a user opens a lure, the carrier process (an
+    Office app, mshta for an HTA, or a script host) spawns a command or script
+    interpreter. That document-or-script-host to interpreter parentage is the
+    high-signal moment of a commodity phishing chain. Keyed on Sysmon Event 1
+    (if_sid 61603) by parent and child image, so it is independent of the lure's
+    file type. A lure delivered as a .lnk has explorer.exe as its parent, which
+    is deliberately excluded here because explorer spawning PowerShell is too
+    common to alert on; that path is caught instead at the callback by 100261.
+  -->
+  <rule id="100260" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\(winword|excel|powerpnt|outlook|mshta|wscript|cscript|hh|eqnedt32)\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|regsvr32|bitsadmin|certutil|curl)\.exe$</field>
+    <description>Document or script host $(win.eventdata.parentImage) spawned $(win.eventdata.image) on $(win.system.computer) by $(win.eventdata.user) - likely phishing user execution (T1204.002/T1059.001)</description>
+    <mitre>
+      <id>T1566.001</id>
+      <id>T1204.002</id>
+      <id>T1059.001</id>
+    </mitre>
+    <group>initial_access,phishing,user_execution,</group>
+  </rule>
+
+  <!--
+    T1071.001  Phishing payload callback. The interpreter launched by the lure
+    makes an outbound network connection (the beacon). Keyed on Sysmon Event 3
+    where the initiating image is a script interpreter and the destination is
+    not loopback or link-local. This is the catch-all for the chain: it fires
+    for every lure carrier, including the .lnk case that 100260 leaves to this
+    rule. In the lab, script interpreters do not normally open network
+    connections, so this is quiet; on a busy estate it would be tuned to
+    destinations outside known-good ranges. Corroborated by the marker file on
+    the host and the listener log.
+  -->
+  <rule id="100261" level="12">
+    <decoded_as>windows_eventchannel</decoded_as>
+    <field name="win.system.eventID">^3$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\(powershell|pwsh|cmd|mshta|wscript|cscript)\.exe$</field>
+    <field name="win.eventdata.destinationIp" negate="yes" type="pcre2">^(127\.|::1$|169\.254\.)</field>
+    <description>Script interpreter $(win.eventdata.image) made an outbound connection to $(win.eventdata.destinationIp):$(win.eventdata.destinationPort) on $(win.system.computer) - possible phishing payload callback (T1071.001)</description>
+    <mitre>
+      <id>T1071.001</id>
+      <id>T1059.001</id>
+    </mitre>
+    <group>command_and_control,phishing,beacon,</group>
+  </rule>
+
 </group>

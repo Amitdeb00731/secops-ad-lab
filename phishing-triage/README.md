@@ -35,6 +35,9 @@ correctly and defensibly, and explain why?**
 - **The chain back to the lab and to regulation**: ATT&CK mapping, the link to
   the lab's own detections, and the UK PRA and FCA framing, in
   [mapping.md](mapping.md).
+- **A live detonation in the lab**: a benign phishing lure opened by a standard
+  user on WS01, caught by two new Wazuh rules, with a runbook and an
+  incident write-up. See [live-simulation/](live-simulation/).
 
 ## The central lesson
 
@@ -76,6 +79,7 @@ phishing-triage/
   analysis/          ten worked per-sample analyses
   scripts/           phish_triage.py, a read-only triage helper, and its README
   evidence/          the tool's defanged output over the ten samples
+  live-simulation/   detonating a lure in the lab: scenario, runbook, rules
 ```
 
 ## Data source and licence

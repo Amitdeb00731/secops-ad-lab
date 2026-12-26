@@ -1,0 +1,45 @@
+title: Phishing Payload Callback - Script Interpreter Outbound Connection
+id: c9d2f3a4-5b67-4e92-8b1d-3f6a8d0e2b41
+status: experimental
+description: |
+  Detects a script interpreter making an outbound network connection, the
+  callback stage of a phishing chain after user execution. It is the catch-all
+  for the lab's phishing simulation: it fires regardless of how the lure was
+  delivered, including the .lnk carrier whose process-creation parent
+  (explorer.exe) is intentionally not alerted on.
+  Scope: network-connection telemetry (Sysmon Event 3). Script interpreters do
+  not normally open network connections in this lab; on a busy estate, tune to
+  destinations outside known-good ranges.
+references:
+  - https://attack.mitre.org/techniques/T1071/001/
+  - https://attack.mitre.org/techniques/T1059/001/
+author: secops-ad-lab
+date: 2026/11/13
+logsource:
+  product: windows
+  category: network_connection
+detection:
+  selection:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\cmd.exe'
+      - '\mshta.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+    Initiated: 'true'
+  filter_local:
+    DestinationIp|startswith:
+      - '127.'
+      - '169.254.'
+      - '::1'
+  condition: selection and not filter_local
+falsepositives:
+  - PowerShell modules or admin scripts that legitimately fetch over HTTP;
+    exclude known-good internal update or management endpoints
+level: high
+tags:
+  - attack.command_and_control
+  - attack.execution
+  - attack.t1071.001
+  - attack.t1059.001
