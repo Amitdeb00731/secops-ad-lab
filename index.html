@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecOps AD Lab — detecting identity attacks</title>
+<meta name="description" content="A bank-style Active Directory lab that detects identity attacks: a five-stage intrusion simulated with Atomic Red Team and mapped to MITRE ATT&CK, CIS hardening measured before and after, a SIEM with tuned detections, an incident report, and a phishing-triage analyst module.">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c232c; --border:#30363d;
+    --text:#e6edf3; --muted:#9aa5b1; --accent:#58a6ff; --accent2:#2dd4bf;
+    --detected:#3fb950; --blocked:#bc8cff; --warn:#e3b341;
+    --radius:14px; --max:1080px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+  h1,h2,h3{line-height:1.25;font-weight:700}
+  h2{font-size:1.6rem;margin:0 0 6px}
+  .section{padding:64px 0;border-top:1px solid var(--border)}
+  .section .lead{color:var(--muted);max-width:72ch;margin:0 0 28px}
+  nav{position:sticky;top:0;z-index:50;background:rgba(13,17,23,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  nav .wrap{display:flex;align-items:center;gap:18px;height:56px}
+  nav .brand{font-weight:700;margin-right:auto;font-size:.98rem}
+  nav .brand span{color:var(--accent2)}
+  nav a.link{color:var(--muted);font-size:.9rem}
+  nav a.link:hover{color:var(--text);text-decoration:none}
+  nav .ghb{border:1px solid var(--border);padding:6px 12px;border-radius:8px;color:var(--text);font-size:.85rem}
+  @media(max-width:900px){nav a.link{display:none}}
+  .hero{padding:72px 0 56px;background:
+    radial-gradient(1000px 420px at 78% -8%,rgba(45,212,191,.16),transparent 60%),
+    radial-gradient(760px 360px at 8% 0%,rgba(88,166,255,.14),transparent 55%)}
+  .hero .kick{color:var(--accent2);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:.78rem;margin-bottom:14px}
+  .hero h1{font-size:2.6rem;margin:0 0 16px;letter-spacing:-.02em}
+  @media(max-width:620px){.hero h1{font-size:1.95rem}}
+  .hero p.sub{font-size:1.18rem;color:var(--muted);max-width:66ch;margin:0 0 26px}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 30px}
+  .chip{background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:8px 15px;font-size:.86rem}
+  .chip b{color:var(--accent2)}
+  .btns{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-block;padding:11px 20px;border-radius:10px;font-weight:600;font-size:.92rem}
+  .btn.primary{background:var(--accent);color:#06121f}
+  .btn.primary:hover{text-decoration:none;filter:brightness(1.08)}
+  .btn.ghost{border:1px solid var(--border);color:var(--text)}
+  .btn.ghost:hover{text-decoration:none;border-color:var(--accent)}
+  .note{font-size:.82rem;color:var(--muted);margin-top:16px}
+  .grid{display:grid;gap:16px}
+  .grid.cols4{grid-template-columns:repeat(4,1fr)}
+  .grid.cols2{grid-template-columns:repeat(2,1fr)}
+  @media(max-width:860px){.grid.cols4{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.grid.cols4,.grid.cols2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+  .card h3{margin:0 0 8px;font-size:1.04rem}
+  .card p{margin:0;color:var(--muted);font-size:.92rem}
+  .card .ico{font-size:1.4rem;margin-bottom:8px;display:block}
+  .diagram{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:22px;overflow:auto}
+  .mermaid{display:flex;justify-content:center}
+  figcaption{color:var(--muted);font-size:.85rem;margin-top:10px;text-align:center}
+  .rail{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px}
+  .pnode{flex:0 0 auto;min-width:120px;cursor:pointer;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:left;transition:.15s;color:var(--text)}
+  .pnode:hover{border-color:var(--accent)}
+  .pnode.active{border-color:var(--accent);background:var(--panel2);box-shadow:0 0 0 1px var(--accent) inset}
+  .pnode .n{font-size:.74rem;color:var(--muted)}
+  .pnode .t{font-weight:600;font-size:.86rem;margin-top:2px}
+  .pnode .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-top:9px;background:var(--accent2)}
+  .detail{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:26px;margin-top:6px}
+  .detail .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .detail h3{margin:0;font-size:1.3rem}
+  .tag{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:999px;border:1px solid var(--accent2);color:var(--accent2)}
+  .dl{display:grid;grid-template-columns:120px 1fr;gap:10px 18px;margin-top:14px}
+  @media(max-width:560px){.dl{grid-template-columns:1fr}.dl dt{margin-top:8px}}
+  .dl dt{font-weight:600;color:var(--accent2);font-size:.9rem}
+  .dl dd{margin:0;color:var(--text);font-size:.95rem}
+  .dl dd.find{color:#f0d98c}
+  .tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)}
+  table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:660px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--panel2);color:var(--text);font-weight:600}
+  td{color:var(--muted)}
+  td b{color:var(--text);font-weight:600}
+  .score{font-weight:700;font-size:.8rem}
+  .score.detected{color:var(--detected)}
+  .score.blocked{color:var(--blocked)}
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 22px;font-size:.85rem;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .bars{max-width:520px}
+  .bar{margin:14px 0}
+  .bar .lab{display:flex;justify-content:space-between;font-size:.86rem;margin-bottom:5px}
+  .bar .track{position:relative;height:14px;background:var(--panel2);border:1px solid var(--border);border-radius:999px;overflow:hidden}
+  .bar .fill{height:100%;border-radius:999px;background:var(--detected)}
+  .bar .base{position:absolute;top:0;height:100%;background:var(--warn);opacity:.55;border-radius:999px}
+  footer{border-top:1px solid var(--border);padding:40px 0 60px;color:var(--muted);font-size:.9rem}
+  footer .stack{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+  footer .stack span{background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:4px 10px;font-size:.8rem;color:var(--text)}
+  .scope{background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent2);border-radius:10px;padding:16px 18px;margin:8px 0 24px;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <div class="brand">SecOps <span>AD Lab</span></div>
+    <a class="link" href="#why">Why</a>
+    <a class="link" href="#architecture">Lab</a>
+    <a class="link" href="#phases">Phases</a>
+    <a class="link" href="#intrusion">The intrusion</a>
+    <a class="link" href="#hardening">Hardening</a>
+    <a class="link" href="#phishing">Phishing triage</a>
+    <a class="ghb" href="https://github.com/Amitdeb00731/secops-ad-lab" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kick">Detection engineering · Active Directory · Blue team</div>
+    <h1>Detecting identity attacks across a corporate domain</h1>
+    <p class="sub">A bank-style Active Directory lab built to answer one question: if an attacker moved through the domain, would I see it, and could I show which control would have stopped it. A five-stage intrusion simulated, detected and reported, with the one attack that was blocked outright made visible too.</p>
+    <div class="chips">
+      <div class="chip"><b>5</b> ATT&amp;CK techniques detected</div>
+      <div class="chip"><b>1</b> blocked outright, then alerted</div>
+      <div class="chip">CIS hardening <b>before → after</b></div>
+      <div class="chip">sub-minute <b>detection latency</b></div>
+    </div>
+    <div class="btns">
+      <a class="btn primary" href="#phases">Explore the build</a>
+      <a class="btn ghost" href="https://github.com/Amitdeb00731/secops-ad-lab" target="_blank" rel="noopener">View the repository</a>
+    </div>
+    <p class="note">The first portfolio build. Everything runs in an isolated lab, attacks are simulated with the open-source Atomic Red Team library against my own VMs, and every detection claim is cited to a captured event under <code>evidence/</code>.</p>
+  </div>
+</header>
+
+<section class="section" id="why">
+  <div class="wrap">
+    <h2>The question it answers</h2>
+    <p class="lead">Almost every bank runs on Microsoft Active Directory, and most serious breaches move through it: an attacker gains one workstation, harvests credentials, and moves sideways until they control the domain. At that point every important business service that depends on the domain is at risk. This project asks whether that movement would be seen, and which control would have stopped it.</p>
+    <div class="grid cols4">
+      <div class="card"><span class="ico">🏛️</span><h3>AD is the target</h3><p>A working domain with a tiered admin model, Group Policy and domain-joined endpoints, the estate a real intrusion moves through.</p></div>
+      <div class="card"><span class="ico">👁️</span><h3>See it happen</h3><p>Sysmon and Windows audit logs centralised in a SIEM, with detections tuned against real captured events and scored honestly.</p></div>
+      <div class="card"><span class="ico">🛡️</span><h3>Control and detection</h3><p>CIS hardening measured before and after; the LSASS attack was blocked by a hardening control and the block itself turned into an alert.</p></div>
+      <div class="card"><span class="ico">📧</span><h3>How it begins</h3><p>A phishing-triage module covers the first foothold: ten real samples triaged end to end, with a repeatable method and a read-only tool.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="architecture">
+  <div class="wrap">
+    <h2>The lab</h2>
+    <p class="lead">A self-contained Active Directory domain on a single laptop, on a host-only network with no internet route, with clean snapshots for rollback. Endpoints forward Sysmon and Windows audit logs to a Wazuh SIEM.</p>
+    <figure class="diagram">
+      <div class="mermaid">
+flowchart LR
+  subgraph LAB["Isolated lab network · host-only · no internet route"]
+    DC01["DC01<br/>Windows Server 2022<br/>AD DS + DNS<br/>Sysmon + Wazuh agent"]
+    WS01["WS01<br/>Windows 11 Enterprise<br/>domain-joined<br/>Atomic Red Team host"]
+    SIEM01["SIEM01<br/>Wazuh 4.14<br/>indexer · server · dashboard"]
+    TEST01["TEST01<br/>Linux attacker box<br/>reserved, not used"]
+  end
+  WS01 -->|"Kerberos / LDAP / SMB"| DC01
+  DC01 -->|"logs (agent)"| SIEM01
+  WS01 -->|"logs (agent)"| SIEM01
+  classDef b fill:#161b22,stroke:#30363d,color:#e6edf3;
+  class DC01,WS01,SIEM01,TEST01 b;
+      </div>
+      <figcaption>corp.lab on 10.10.10.0/24: DC01 (10.10.10.10), WS01 (10.10.10.101), SIEM01 (10.10.10.20).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="phases">
+  <div class="wrap">
+    <h2>The five phases</h2>
+    <p class="lead">Each phase in the order it was built: the goal, what was built, how it was proven, the finding it produced, and the evidence. Select a phase.</p>
+    <div class="rail" id="rail"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</section>
+
+<section class="section" id="intrusion">
+  <div class="wrap">
+    <h2>The simulated intrusion</h2>
+    <p class="lead">Five ATT&amp;CK techniques were simulated with Atomic Red Team from an assumed foothold on WS01, each executed and reverted individually, then consolidated into one illustrative incident timeline (reference IR-2026-001). Every stage raised a high-severity alert in under a minute; the LSASS credential dump was blocked outright by a hardening control and the block was turned into its own detection.</p>
+    <figure class="diagram" style="margin-bottom:22px">
+      <div class="mermaid">
+flowchart LR
+  S1["1 · Discovery<br/>net group Domain Admins<br/>T1087.002"]
+  S2["2 · Kerberoasting<br/>svc-sql RC4 ticket<br/>T1558.003"]
+  S3["3 · LSASS dump<br/>blocked by hardening<br/>T1003.001"]
+  S4["4 · Lateral movement<br/>ADMIN$ on DC01<br/>T1021.002"]
+  S5["5 · Persistence<br/>scheduled task SYSTEM<br/>T1053.005"]
+  S1 --> S2 --> S3 --> S4 --> S5
+  classDef b fill:#161b22,stroke:#30363d,color:#e6edf3;
+  classDef block fill:#1c232c,stroke:#bc8cff,color:#e6edf3;
+  class S1,S2,S4,S5 b;
+  class S3 block;
+      </div>
+      <figcaption>The five stages in the order a real intrusion would follow. Stage 3 (purple) was prevented at the endpoint.</figcaption>
+    </figure>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--detected)"></i>Detected</span>
+      <span><i class="sw" style="background:var(--blocked)"></i>Blocked and detected</span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>Stage</th><th>ATT&amp;CK</th><th>Host</th><th>Source event</th><th>Rule</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><b>Account &amp; group discovery</b></td><td>T1087.002</td><td>WS01</td><td>Sysmon 1 (net1.exe)</td><td>100211 (L10)</td><td><span class="score detected">Detected</span></td></tr>
+          <tr><td>2</td><td><b>Kerberoasting</b></td><td>WS01 / DC01</td><td>Security 4769, RC4 0x17</td><td>svc-sql</td><td>100220 (L12)</td><td><span class="score detected">Detected</span></td></tr>
+          <tr><td>3</td><td><b>LSASS credential dump</b></td><td>T1003.001</td><td>WS01</td><td>Defender 1116 (block)</td><td>100231 (L12)</td><td><span class="score blocked">Blocked + detected</span></td></tr>
+          <tr><td>4</td><td><b>SMB admin-share lateral movement</b></td><td>T1021.002</td><td>DC01</td><td>Security 5140 (ADMIN$)</td><td>100240 (L12)</td><td><span class="score detected">Detected</span></td></tr>
+          <tr><td>5</td><td><b>Scheduled-task persistence</b></td><td>T1053.005</td><td>WS01</td><td>Security 4698 (SYSTEM, boot)</td><td>100250/100251 (L12)</td><td><span class="score detected">Detected</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">One monitoring gap was found and closed during the exercise: the blocked LSASS attempt first produced no SIEM record because the Microsoft Defender Operational channel was not being forwarded. Onboarding the channel made the prevention alertable (rule 100231), so the attack is both prevented at the endpoint and visible in the SIEM. The root cause of the intrusion was two documented, accepted residual risks: a service account with an exposed SPN and RC4 permitted, and a Tier 0 credential usable from a workstation.</p>
+  </div>
+</section>
+
+<section class="section" id="hardening">
+  <div class="wrap">
+    <h2>Hardening, before and after</h2>
+    <p class="lead">A CIS benchmark baseline was measured with Wazuh security configuration assessment, then sixteen controls were applied (fifteen enforced by Group Policy) and the baseline re-measured. The figures are the share of CIS checks passing, a measure of improvement, not a claim of formal CIS certification.</p>
+    <div class="bars">
+      <div class="bar"><div class="lab"><span>DC01 (Windows Server 2022)</span><span>29% → 38%</span></div><div class="track"><div class="fill" style="width:38%"></div><div class="base" style="width:29%"></div></div></div>
+      <div class="bar"><div class="lab"><span>WS01 (Windows 11 Enterprise)</span><span>27% → 33%</span></div><div class="track"><div class="fill" style="width:33%"></div><div class="base" style="width:27%"></div></div></div>
+    </div>
+    <p class="note">34 checks fixed on DC01 and 30 on WS01, with no regressions. The hardening closed the visibility finding from Phase 2 (a Tier 0 admin could sign in to a workstation) and prevented the LSASS technique in Phase 4. Deviations kept on purpose, such as NCSC password-expiry guidance and a 10-attempt lockout threshold, are documented in <code>evidence/phase3/sca-comparison.md</code>.</p>
+  </div>
+</section>
+
+<section class="section" id="phishing">
+  <div class="wrap">
+    <h2>Phishing-triage module</h2>
+    <p class="lead">A self-contained analyst module covering the stage before the domain attacks: initial access by email. It triages ten real phishing samples end to end, from the <code>Authentication-Results</code> header to the payload, with a repeatable method, a decision tree, and a reusable read-only triage tool.</p>
+    <div class="grid cols2" style="margin-bottom:20px">
+      <div class="card"><h3>The central lesson</h3><p>Email authentication proves provenance, not safety. The three samples that pass SPF, DKIM and DMARC are as hostile as the four that fail and reach the inbox anyway, because the impersonated brand publishes no enforcing DMARC policy. Authentication is the start of triage, not the end.</p></div>
+      <div class="card"><h3>Done safely</h3><p>Real samples from a public, citable dataset (Phishing Pot, pinned commit), every indicator defanged, no live attachment or raw message re-hosted, attachments hashed as bytes and never opened. Mapped to ATT&amp;CK T1566 and tied back to the lab's own credential-access and lateral-movement detections.</p></div>
+    </div>
+    <p class="note">Start at <code>phishing-triage/</code>: the methodology and verdict rubric, ten worked analyses, and <code>phish_triage.py</code>, a read-only tool that judges SPF, DKIM and DMARC with alignment, flags homoglyph and invisible-character sender tricks, and hashes attachments without executing them.</p>
+  </div>
+</section>
+
+<section class="section" id="controls">
+  <div class="wrap">
+    <h2>Techniques mapped to frameworks</h2>
+    <p class="lead">Each simulated technique maps to MITRE ATT&amp;CK and to the recognised control functions a bank's defenders work to: the NIST Cyber Security Framework, framed against UK operational resilience (PRA and FCA important business services and impact tolerances).</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Technique</th><th>ATT&amp;CK tactic</th><th>NIST CSF</th><th>Outcome</th></tr></thead>
+        <tbody>
+          <tr><td><b>Account &amp; group discovery</b></td><td>Discovery</td><td>DE.CM-1, DE.AE-2</td><td>Detected</td></tr>
+          <tr><td><b>Kerberoasting</b></td><td>Credential Access</td><td>DE.CM-1, PR.AC-7</td><td>Detected</td></tr>
+          <tr><td><b>LSASS credential dump</b></td><td>Credential Access</td><td>PR.PT-3, DE.CM-4</td><td>Prevented and detected</td></tr>
+          <tr><td><b>SMB admin-share lateral movement</b></td><td>Lateral Movement</td><td>DE.CM-1, DE.AE-2</td><td>Detected</td></tr>
+          <tr><td><b>Scheduled-task persistence</b></td><td>Persistence</td><td>DE.CM-1, DE.AE-2</td><td>Detected</td></tr>
+          <tr><td><b>Phishing (module)</b></td><td>Initial Access</td><td>PR.AT-1, DE.CM-7</td><td>Triage method</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The incident report (<code>report/incident-report.md</code>) carries the full ATT&amp;CK mapping, root-cause analysis and recommendations; the one-page business companion frames the result for a non-technical risk audience.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <h2 style="font-size:1.2rem">Honest scope</h2>
+    <div class="scope">Everything runs in an isolated, self-contained lab I own, on a single laptop with no internet route. Attacks are simulated with the open-source Atomic Red Team library against my own VMs only; no real credentials, personal data, or external systems are involved. The five techniques were each run and reverted individually and consolidated into one illustrative timeline, not a demonstrated continuous intrusion, and they were executed locally on WS01, so they exercise endpoint controls and telemetry rather than remote network attack traffic. The CIS figures measure improvement against a benchmark, not formal certification. These limitations are stated, not hidden, in the repository.</div>
+    <div class="stack">
+      <span>Active Directory</span><span>Windows Server 2022</span><span>Windows 11</span><span>Group Policy</span><span>Windows LAPS</span><span>Sysmon</span><span>Wazuh 4.14</span><span>CIS Benchmarks</span><span>Atomic Red Team</span><span>MITRE ATT&CK</span><span>Sigma</span><span>Microsoft Defender</span></div>
+    <p>Part of a portfolio by <b>Amit Kiran Deb</b>, aimed at cyber security and technology-risk roles in financial services. See <a href="report/">report/</a> for the incident report and business companion, <a href="docs/">docs/</a> for the five phase guides, and <a href="phishing-triage/">phishing-triage/</a> for the analyst module. <a href="https://github.com/Amitdeb00731">GitHub</a> · <a href="https://www.linkedin.com/in/amit-deb-038b642b5/">LinkedIn</a></p>
+  </div>
+</footer>
+
+<script>
+  const phases = [
+    {n:1,t:"Domain",tag:"AD · tiering · GPO",
+     goal:"A working Active Directory domain with a tiered admin model, organisational units, Group Policy and domain-joined endpoints.",
+     built:"The corp.lab forest with a tiered model in which only Administrator and a dedicated Tier 0 account hold Domain Admins; workstation local admin granted by an AD group and Group Policy; an audit baseline live on the domain controller and the workstation.",
+     proven:"Standard users confirmed non-admin on WS01, and failed Kerberos logons (Event 4771, code 0x18) captured with the user and source IP, so the audit path is working from day one.",
+     finding:"The tiered model and audit baseline are the foundation every later phase builds on.",
+     evidence:"evidence/phase1: validation, GPO settings, the Phase 1 write-up."},
+    {n:2,t:"Visibility",tag:"Sysmon · Wazuh SIEM",
+     goal:"Sysmon and Windows audit logs centralised in a SIEM, with a documented telemetry coverage table.",
+     built:"A Wazuh 4.14 SIEM collecting Security, Sysmon and PowerShell logs from DC01 and WS01 through one central agent configuration.",
+     proven:"Telemetry coverage tested with eleven harmless actions: all eleven arrived in the SIEM.",
+     finding:"The logs surfaced a real control gap: the Tier 0 admin account had logged on to a workstation, a tiering violation, which was then closed in Phase 3.",
+     evidence:"evidence/phase2: telemetry coverage, agent config, Sysmon config."},
+    {n:3,t:"Hardening",tag:"CIS · GPO · LAPS",
+     goal:"A CIS benchmark baseline measured before and after, with the risk rationale for each change.",
+     built:"Sixteen hardening controls applied and checked, fifteen enforced by Group Policy with Microsoft Defender real-time protection confirmed on by operating-system default; unique rotated local admin passwords via Windows LAPS.",
+     proven:"CIS score measured with Wazuh security configuration assessment: DC01 29 to 38 per cent (34 checks fixed), WS01 27 to 33 per cent (30 fixed), with no regressions.",
+     finding:"Closed the Phase 2 tiering finding and prevented the Phase 4 LSASS technique. The weak service account and RC4 were knowingly left as accepted risk for Phase 4 to exercise.",
+     evidence:"evidence/phase3: hardening register, before and after SCA comparison, verification."},
+    {n:4,t:"Simulate & detect",tag:"5 techniques · ATT&CK · Sigma",
+     goal:"Five ATT&CK techniques simulated with Atomic Red Team, each detection rule tuned against a real captured event, paired with a portable Sigma rule, and scored honestly.",
+     built:"A custom Wazuh rule set (100210 to 100251) plus five portable Sigma rules, each keyed on the specific event field that separates the attack from routine administration (for example the privileged-group name on net enumeration, or the RC4 encryption type on a service ticket).",
+     proven:"Every technique detected at the intended severity with sub-minute latency; the LSASS dump was blocked outright by the Phase 3 controls, and that block was turned into its own alert after onboarding the Defender channel, making the control-versus-detection trade-off explicit.",
+     finding:"A monitoring gap (the prevention was not forwarded to the SIEM) was found and closed during the exercise.",
+     evidence:"evidence/phase4: the coverage matrix, a write-up per technique, the Wazuh rules and Sigma."},
+    {n:5,t:"Report",tag:"Incident · business",
+     goal:"Turn the exercise into the reports a bank would expect: a technical incident report and a one-page business summary.",
+     built:"Incident report IR-2026-001, consolidating the five individually run techniques into one illustrative incident timeline with per-stage findings against the captured events, an ATT&CK map, root cause, containment and recovery, and recommendations; and a one-page business companion for a non-technical risk audience.",
+     proven:"The exercise read as one incident with an honest severity, naming the two residual weaknesses as the root cause and the single monitoring gap that was closed.",
+     finding:"Framed against UK operational resilience (PRA/FCA important business services and impact tolerances), so the technical result connects to the business question.",
+     evidence:"report/: incident-report.md, business-companion.md, the index."}
+  ];
+  const rail=document.getElementById('rail'), detail=document.getElementById('detail');
+  phases.forEach((p,i)=>{
+    const b=document.createElement('button');
+    b.className='pnode'; b.dataset.i=i;
+    b.innerHTML=`<div class="n">Phase ${p.n}</div><div class="t">${p.t}</div><span class="dot"></span>`;
+    b.addEventListener('click',()=>select(i));
+    rail.appendChild(b);
+  });
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  function select(i){
+    document.querySelectorAll('.pnode').forEach(n=>n.classList.toggle('active',+n.dataset.i===i));
+    const p=phases[i];
+    detail.innerHTML=`
+      <div class="head"><h3>Phase ${p.n} — ${esc(p.t)}</h3><span class="tag">${esc(p.tag)}</span></div>
+      <dl class="dl">
+        <dt>Goal</dt><dd>${esc(p.goal)}</dd>
+        <dt>Built</dt><dd>${esc(p.built)}</dd>
+        <dt>Proven by</dt><dd>${esc(p.proven)}</dd>
+        <dt>Finding</dt><dd class="find">${esc(p.finding)}</dd>
+        <dt>Evidence</dt><dd>${esc(p.evidence)}</dd>
+      </dl>`;
+  }
+  select(0);
+  mermaid.initialize({startOnLoad:true,theme:"dark",themeVariables:{
+    primaryColor:"#161b22",primaryTextColor:"#e6edf3",primaryBorderColor:"#30363d",
+    lineColor:"#58a6ff",secondaryColor:"#1c232c",tertiaryColor:"#161b22",fontSize:"14px"}});
+</script>
+</body>
+</html>
